@@ -84,7 +84,6 @@ private:
     void drawPauseMenu(bool canResume);
     void drawResults();
     void drawTopHud();
-    void drawPlayInfo();
 
     /** The name of the song that is being played. */
     std::string currentId;

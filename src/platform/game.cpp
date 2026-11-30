@@ -779,52 +779,6 @@ void Game::drawTopHud()
     render.drawTextShadow(8, gaugeTop - 15, buffer, theme::White, theme::rgba(0, 0, 0, 220), 0.5f);
 }
 
-void Game::drawPlayInfo()
-{
-    const Results &results = engine.getResults();
-    SongData &data = database.song(atoi(currentId.c_str()));
-    uint32_t accent = DifficultyColours[currentDifficulty];
-
-    // The tab at the top and the title of the song
-    render.fillSlant(0, 0, 130, 20, 8, theme::rgba(0x12, 0x28, 0x3A), theme::rgba(0x0A, 0x18, 0x24), 0.3f);
-    render.fillRect(0, 20, 138, 2, theme::Teal, 0.31f);
-    render.drawTextShadow(12, 5, "NOW PLAYING", theme::White, theme::rgba(0, 0, 0, 200), 0.42f);
-
-    render.fillHexBar(8, 30, 304, 36, 14, theme::BarSelTop, theme::BarSelBottom, 0.3f);
-    render.strokeHexBar(8, 30, 304, 36, 14, theme::White, 2.0f, 0.32f);
-    render.fillHexagon(30, 48, 14, accent, darken(accent), 0.33f);
-    render.strokeHexagon(30, 48, 14, theme::White, 2.0f, 0.34f);
-
-    char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%.1f", (float)((data.difficulties[currentDifficulty] & 0x1F)) / 2.0f);
-    render.drawTextShadow(30 - render.textWidth(buffer, 0.42f) / 2.0f, 41, buffer, theme::White, theme::Shadow,
-                          0.42f);
-    render.drawTextShadow(52, 38, data.name.substr(0, 30), theme::White, theme::Shadow, 0.55f);
-    render.drawTextShadow(52, 54, upper(SongDatabase::difficultyName(currentDifficulty)), theme::White,
-                          theme::Shadow, 0.34f);
-
-    // The judgements so far
-    render.drawPanel(40, 78, 240, 148, theme::PanelDeep, theme::Teal);
-
-    static const Texture judgements[5] = { TextureCool, TextureFine, TextureSafe, TextureSad, TextureMiss };
-    uint32_t counts[5] = { results.cools, results.fines, results.safes, results.sads, results.misses };
-
-    for (int i = 0; i < 5; i++)
-    {
-        float y = 88 + 18.0f * i;
-        render.drawTexture(judgements[i], 56, y);
-
-        snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)counts[i]);
-        render.drawText(264 - render.textWidth(buffer, 0.5f), y - 1, buffer, theme::White, 0.5f);
-    }
-
-    render.fillRect(52, 182, 216, 1, theme::withAlpha(theme::Teal, 140), 0.33f);
-    render.drawText(56, 192, "MAX COMBO", theme::Teal, 0.4f);
-
-    snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)results.comboMax);
-    render.drawText(264 - render.textWidth(buffer, 0.55f), 190, buffer, theme::Gold, 0.55f);
-}
-
 void Game::drawGame()
 {
     // The top screen holds the gameplay
@@ -970,11 +924,10 @@ void Game::drawGame()
     drawTopHud();
     render.endTop();
 
-    // The bottom screen shows the song and how the play is going
+    // The bottom screen only shows the backdrop while a song is played
     render.beginBottom();
     render.clearBottom(InterfaceBackgroundColour);
     render.drawBackdrop(false);
-    drawPlayInfo();
     render.endBottom();
 }
 
