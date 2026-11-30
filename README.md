@@ -1,5 +1,8 @@
 # Project 3DS: MegaSlide CoolMix+
 
+# THIS WAS MADE WITH AI
+If you dislike it, don't use it. Nobody is forcing you to. I created this to my liking.
+
 Project DIVA for the Nintendo 3DS!
 
 **Project 3DS: MegaSlide CoolMix+** is a port of [Project DS](https://github.com/Hydr8gon/Project-DS), the
