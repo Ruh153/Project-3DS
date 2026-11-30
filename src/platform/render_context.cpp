@@ -17,7 +17,10 @@
 
 #include <3ds.h>
 
+#include <cmath>
 #include <cstring>
+
+#include "theme.h"
 
 #include "arrow_t3x.h"
 #include "ui_bcfnt.h"
@@ -248,6 +251,7 @@ void RenderContext::endBottom()
 
 void RenderContext::beginFrame()
 {
+    frameTick++;
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 }
 
@@ -264,6 +268,175 @@ void RenderContext::clearTop(uint32_t colour)
 void RenderContext::clearBottom(uint32_t colour)
 {
     C2D_TargetClear(bottomTarget, colour);
+}
+
+void RenderContext::fillRect(float x, float y, float width, float height, uint32_t colour, float depth)
+{
+    C2D_DrawRectSolid(x, y, depth, width, height, colour);
+}
+
+void RenderContext::fillGradient(float x, float y, float width, float height, uint32_t top,
+                                 uint32_t bottom, float depth)
+{
+    C2D_DrawRectangle(x, y, depth, width, height, top, top, bottom, bottom);
+}
+
+void RenderContext::fillGradientH(float x, float y, float width, float height, uint32_t left,
+                                  uint32_t right, float depth)
+{
+    C2D_DrawRectangle(x, y, depth, width, height, left, right, left, right);
+}
+
+void RenderContext::strokeRect(float x, float y, float width, float height, uint32_t colour, float depth)
+{
+    C2D_DrawRectSolid(x, y, depth, width, 1, colour);
+    C2D_DrawRectSolid(x, y + height - 1, depth, width, 1, colour);
+    C2D_DrawRectSolid(x, y + 1, depth, 1, height - 2, colour);
+    C2D_DrawRectSolid(x + width - 1, y + 1, depth, 1, height - 2, colour);
+}
+
+void RenderContext::drawPanel(float x, float y, float width, float height, uint32_t fill, uint32_t edge,
+                              float depth)
+{
+    const float arm = 7.0f;
+    const float thick = 2.0f;
+    float d = depth + 0.02f;
+
+    fillRect(x, y, width, height, fill, depth);
+    strokeRect(x, y, width, height, theme::withAlpha(edge, 70), d);
+
+    // The brackets on the four corners
+    fillRect(x, y, arm, thick, edge, d);
+    fillRect(x, y, thick, arm, edge, d);
+    fillRect(x + width - arm, y, arm, thick, edge, d);
+    fillRect(x + width - thick, y, thick, arm, edge, d);
+    fillRect(x, y + height - thick, arm, thick, edge, d);
+    fillRect(x, y + height - arm, thick, arm, edge, d);
+    fillRect(x + width - arm, y + height - thick, arm, thick, edge, d);
+    fillRect(x + width - thick, y + height - arm, thick, arm, edge, d);
+}
+
+using theme::rgba;
+
+static uint32_t mixColours(uint32_t a, uint32_t b)
+{
+    uint32_t out = 0;
+
+    for (int shift = 0; shift < 32; shift += 8)
+        out |= ((((a >> shift) & 0xFF) + ((b >> shift) & 0xFF)) / 2) << shift;
+
+    return out;
+}
+
+void RenderContext::fillSlant(float x, float y, float width, float height, float skew, uint32_t top,
+                              uint32_t bottom, float depth)
+{
+    C2D_DrawTriangle(x + skew, y, top, x + width, y, top, x + width - skew, y + height, bottom, depth);
+    C2D_DrawTriangle(x + skew, y, top, x + width - skew, y + height, bottom, x, y + height, bottom, depth);
+}
+
+void RenderContext::strokeSlant(float x, float y, float width, float height, float skew, uint32_t colour,
+                                float thickness, float depth)
+{
+    drawLine(x + skew, y, x + width, y, colour, thickness, depth);
+    drawLine(x + width, y, x + width - skew, y + height, colour, thickness, depth);
+    drawLine(x + width - skew, y + height, x, y + height, colour, thickness, depth);
+    drawLine(x, y + height, x + skew, y, colour, thickness, depth);
+}
+
+void RenderContext::fillHexBar(float x, float y, float width, float height, float tip, uint32_t top,
+                               uint32_t bottom, float depth)
+{
+    uint32_t mid = mixColours(top, bottom);
+    float cy = y + height / 2.0f;
+
+    C2D_DrawTriangle(x, cy, mid, x + tip, y, top, x + tip, y + height, bottom, depth);
+    C2D_DrawTriangle(x + tip, y, top, x + width - tip, y, top, x + width - tip, y + height, bottom, depth);
+    C2D_DrawTriangle(x + tip, y, top, x + width - tip, y + height, bottom, x + tip, y + height, bottom, depth);
+    C2D_DrawTriangle(x + width - tip, y, top, x + width, cy, mid, x + width - tip, y + height, bottom, depth);
+}
+
+void RenderContext::strokeHexBar(float x, float y, float width, float height, float tip, uint32_t colour,
+                                 float thickness, float depth)
+{
+    float cy = y + height / 2.0f;
+
+    drawLine(x, cy, x + tip, y, colour, thickness, depth);
+    drawLine(x + tip, y, x + width - tip, y, colour, thickness, depth);
+    drawLine(x + width - tip, y, x + width, cy, colour, thickness, depth);
+    drawLine(x + width, cy, x + width - tip, y + height, colour, thickness, depth);
+    drawLine(x + width - tip, y + height, x + tip, y + height, colour, thickness, depth);
+    drawLine(x + tip, y + height, x, cy, colour, thickness, depth);
+}
+
+void RenderContext::fillHexagon(float cx, float cy, float radius, uint32_t top, uint32_t bottom, float depth)
+{
+    fillHexBar(cx - radius, cy - radius * 0.866f, radius * 2.0f, radius * 1.732f, radius * 0.5f, top, bottom,
+               depth);
+}
+
+void RenderContext::strokeHexagon(float cx, float cy, float radius, uint32_t colour, float thickness,
+                                  float depth)
+{
+    strokeHexBar(cx - radius, cy - radius * 0.866f, radius * 2.0f, radius * 1.732f, radius * 0.5f, colour,
+                 thickness, depth);
+}
+
+void RenderContext::fillCircle(float cx, float cy, float radius, uint32_t colour, float depth)
+{
+    C2D_DrawCircleSolid(cx, cy, depth, radius, colour);
+}
+
+void RenderContext::drawLine(float x0, float y0, float x1, float y1, uint32_t colour, float thickness,
+                             float depth)
+{
+    C2D_DrawLine(x0, y0, colour, x1, y1, colour, thickness, depth);
+}
+
+void RenderContext::drawTextShadow(float x, float y, const std::string &text, uint32_t colour,
+                                   uint32_t shadow, float scale, float depth)
+{
+    drawText(x + 1.0f, y + 1.0f, text, shadow, scale, depth - 0.01f);
+    drawText(x, y, text, colour, scale, depth);
+}
+
+void RenderContext::drawBackdrop(bool top)
+{
+    const float width = top ? 400.0f : 320.0f;
+    const float height = 240.0f;
+    float tick = (float)frameTick;
+
+    if (top)
+    {
+        // The gameplay screen: deep teal, with slanted light and drifting hexagons
+        fillGradient(0, 0, width, height, rgba(0x02, 0x10, 0x1C), rgba(0x0A, 0x38, 0x56), 0.02f);
+
+        for (int i = 0; i < 5; i++)
+        {
+            float x = -40.0f + i * 100.0f + std::fmod(tick * 0.15f, 100.0f);
+            fillSlant(x, 0, 36, height, 60, rgba(0x39, 0xC5, 0xBB, 0), rgba(0x39, 0xC5, 0xBB, 26), 0.03f);
+        }
+
+        for (int i = 0; i < 6; i++)
+        {
+            float radius = 14.0f + (i % 3) * 10.0f;
+            float x = 30.0f + i * 66.0f;
+            float y = height + radius - std::fmod(tick * (0.2f + 0.05f * (i % 3)) + i * 55.0f, height + 2 * radius);
+            strokeHexagon(x, y, radius, rgba(0x39, 0xC5, 0xBB, 46), 1.0f, 0.04f);
+        }
+    }
+    else
+    {
+        // The menu screen: pale sky with soft teal stripes and a large hexagon
+        fillGradient(0, 0, width, height, theme::SkyTop, theme::SkyBottom, 0.02f);
+
+        for (int i = 0; i < 6; i++)
+            fillSlant(i * 64.0f - 30.0f, 0, 22, height, 50, rgba(0x39, 0xC5, 0xBB, 0),
+                      rgba(0x39, 0xC5, 0xBB, 40), 0.03f);
+
+        strokeHexagon(250, 150, 90, rgba(0x39, 0xC5, 0xBB, 60), 2.0f, 0.04f);
+        strokeHexagon(250, 150, 70, rgba(0xFF, 0xFF, 0xFF, 110), 1.0f, 0.04f);
+    }
 }
 
 void RenderContext::drawTexture(Texture texture, float x, float y, float angle, float depth)
@@ -321,7 +494,8 @@ void RenderContext::drawText(float x, float y, const std::string &text, uint32_t
     C2D_TextBufClear(textBuffer);
     C2D_TextFontParse(&c2dText, font, textBuffer, text.c_str());
 
-    C2D_DrawText(&c2dText, C2D_AlignLeft | C2D_WithColor, x, y, depth, scale, scale, colour);
+    C2D_DrawText(&c2dText, C2D_AlignLeft | C2D_WithColor, x, y, depth, scale * theme::TextZoom,
+                 scale * theme::TextZoom, colour);
 }
 
 void RenderContext::drawTextCentered(float x, float y, const std::string &text, uint32_t colour,
@@ -343,7 +517,7 @@ float RenderContext::textWidth(const std::string &text, float scale)
     C2D_TextFontParse(&c2dText, font, textBuffer, text.c_str());
 
     float width = 0, height = 0;
-    C2D_TextGetDimensions(&c2dText, scale, scale, &width, &height);
+    C2D_TextGetDimensions(&c2dText, scale * theme::TextZoom, scale * theme::TextZoom, &width, &height);
     return width;
 }
 

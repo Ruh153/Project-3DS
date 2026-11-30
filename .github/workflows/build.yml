@@ -1,0 +1,48 @@
+name: Build
+
+# Builds the 3DSX and the CIA in the cloud, so nothing has to be installed
+# locally. Run it from the Actions tab ("Run workflow"), or it runs by itself
+# when the neon-future-ui branch is pushed. The finished files are attached to
+# the run as the "project-3ds-build" download.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - neon-future-ui
+
+permissions:
+  contents: read
+
+env:
+  # The same toolchain image the release workflow uses
+  DKP_IMAGE: devkitpro/devkitarm@sha256:116afba8df8453961de2936ffab20dd441edf4d682856c1ec8b0e53d7ed0bbf5
+  # A fork has no version tags, so the version is given explicitly
+  APP_VERSION: 0.0.0-dev
+
+jobs:
+  build:
+    name: Build the 3DSX and the CIA
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        run: ./build.sh test
+
+      - name: Build the 3DSX and the CIA
+        run: ./build.sh cia
+
+      - name: Keep the build
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: project-3ds-build
+          path: |
+            project-3ds.3dsx
+            project-3ds.cia
+          if-no-files-found: error
+          retention-days: 14

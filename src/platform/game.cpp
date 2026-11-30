@@ -26,18 +26,12 @@
 
 #include "core/clock.h"
 #include "platform.h"
+#include "theme.h"
 
 namespace p3ds {
 
 /** The colours the difficulty tabs are shown in, as citro2d packs them. */
-static const uint32_t DifficultyColours[5] =
-{
-    0xFFBD9C00, // Easy
-    0xFF08B519, // Normal
-    0xFF0094D6, // Hard
-    0xFF2100DE, // Extreme
-    0xFFE610AD  // Extra Extreme
-};
+static const uint32_t *const DifficultyColours = theme::Difficulty;
 
 /** The size of the gameplay field on the top screen. */
 static const int FieldWidth = 400;
@@ -99,9 +93,12 @@ void Game::songList()
         render.beginFrame();
         render.beginBottom();
         render.clearBottom(InterfaceBackgroundColour);
-        render.drawText(16, 80, "No chart files were found.");
-        render.drawText(16, 100, "Place the .dsc files in");
-        render.drawText(16, 120, config.dataPath("dsc") + ".");
+        render.drawBackdrop(false);
+        render.drawPanel(8, 64, 304, 84, theme::PanelDeep, theme::Alert);
+        render.drawText(20, 72, "// NO DATA", theme::Alert);
+        render.drawText(20, 94, "No chart files were found.", theme::Ice);
+        render.drawText(20, 112, "Place the .dsc files in", theme::Dim);
+        render.drawText(20, 128, config.dataPath("dsc") + ".", theme::Cyan);
         render.endBottom();
         render.endFrame();
 
@@ -364,20 +361,23 @@ void Game::showPlayError(PlayResult result, const std::string &id, int songDiffi
         render.beginFrame();
         render.beginBottom();
         render.clearBottom(InterfaceBackgroundColour);
-        render.drawText(16, 80, message);
+        render.drawBackdrop(false);
+        render.drawPanel(8, 66, 304, 124, theme::PanelDeep, theme::Cyan);
+        render.drawText(20, 76, "// SYSTEM", theme::Cyan);
+        render.drawText(20, 96, message, theme::Ice);
 
         // The path can be longer than the line, so it is split over two lines
         if (path.size() > 38)
         {
-            render.drawText(16, 100, path.substr(0, 38));
-            render.drawText(16, 116, path.substr(38));
+            render.drawText(20, 116, path.substr(0, 38), theme::Dim);
+            render.drawText(20, 132, path.substr(38), theme::Dim);
         }
         else
         {
-            render.drawText(16, 100, path);
+            render.drawText(20, 116, path, theme::Dim);
         }
 
-        render.drawText(16, 160, "Press A to return to the song list.");
+        render.drawText(20, 164, "[A]  Return to the song list", theme::Magenta);
         render.endBottom();
         render.endFrame();
 
@@ -485,6 +485,7 @@ FlowResult Game::pauseMenu(bool pause)
         render.beginFrame();
         render.beginBottom();
         render.clearBottom(InterfaceBackgroundColour);
+        render.drawBackdrop(false);
         drawPauseMenu(canResume);
         render.endBottom();
         render.endFrame();
@@ -595,6 +596,7 @@ FlowResult Game::resultsScreen(bool fail)
         render.beginFrame();
         render.beginBottom();
         render.clearBottom(InterfaceBackgroundColour);
+        render.drawBackdrop(false);
         drawResults();
         render.endBottom();
         render.endFrame();
@@ -634,38 +636,193 @@ void Game::onResume()
     resumeMusicAfterSuspend = false;
 }
 
-void Game::drawHud()
+/** Upper-cases a short label. */
+static std::string upper(const char *text)
+{
+    std::string out(text);
+
+    for (size_t i = 0; i < out.size(); i++)
+    {
+        if (out[i] >= 'a' && out[i] <= 'z')
+            out[i] = (char)(out[i] - 'a' + 'A');
+    }
+
+    return out;
+}
+
+/** Darkens a colour, keeping its opacity. */
+static uint32_t darken(uint32_t colour)
+{
+    uint32_t out = colour & 0xFF000000;
+
+    for (int shift = 0; shift < 24; shift += 8)
+        out |= ((((colour >> shift) & 0xFF) * 6) / 10) << shift;
+
+    return out;
+}
+
+void Game::drawTopHud()
 {
     const Results &results = engine.getResults();
+    SongData &data = database.song(atoi(currentId.c_str()));
+    uint32_t accent = DifficultyColours[currentDifficulty];
+    const float W = FieldWidth;
+    const float depth = 0.7f;
 
-    // The score and the clear percentage share the right end of the row, so
-    // the gauge can fill everything else
-    char buffer[64];
-    snprintf(buffer, sizeof(buffer), "%07lu", (unsigned long)engine.score());
-    float scoreWidth = render.textWidth(buffer);
+    // The difficulty tag, with the LIFE tag under it
+    render.fillSlant(4, 3, 66, 14, 6, accent, darken(accent), depth);
+    render.strokeSlant(4, 3, 66, 14, 6, theme::White, 1.0f, depth + 0.01f);
+    render.drawTextShadow(14, 5, upper(SongDatabase::difficultyName(currentDifficulty)), theme::White,
+                          theme::Shadow, 0.38f);
 
-    char percentage[64];
-    snprintf(percentage, sizeof(percentage), "%.02f%%", results.clear);
-    float percentageLeft = ScreenWidth - 8 - render.textWidth(percentage);
-    float scoreLeft = percentageLeft - 12 - scoreWidth;
+    render.fillSlant(4, 19, 36, 10, 4, theme::rgba(0x10, 0x30, 0x20, 230), theme::rgba(0x20, 0x50, 0x30, 230),
+                     depth);
+    render.drawText(11, 20, "LIFE", theme::LifeTop, 0.3f);
 
-    // The life gauge takes the width between the label and the score, with
-    // a small padding on each side
-    float labelWidth = render.textWidth("LIFE");
-    float gaugeLeft = 8 + labelWidth + 8;
-    float gaugeWidth = scoreLeft - 8 - gaugeLeft;
+    // The song title, behind a small hexagon
+    render.fillHexagon(82, 10, 7, theme::Pink, darken(theme::Pink), depth);
+    render.strokeHexagon(82, 10, 7, theme::White, 1.0f, depth + 0.01f);
+    render.drawTextShadow(94, 3, data.name.substr(0, 40), theme::White, theme::rgba(0, 0, 0, 200), 0.46f);
 
-    render.drawText(8, 4, "LIFE");
-    render.drawTextureScaled(TextureLifeEmpty, gaugeLeft, 6, gaugeWidth, 8);
+    // The life gauge: a dark slanted tray, filled with green, with tick marks
+    const float lifeLeft = 44, lifeRight = W - 104, lifeTop = 20, lifeHeight = 9;
+    float lifeWidth = lifeRight - lifeLeft;
+    render.fillSlant(lifeLeft, lifeTop, lifeWidth, lifeHeight, 5, theme::rgba(0, 8, 16, 220),
+                     theme::rgba(0, 20, 30, 220), depth);
 
     if (engine.currentLife() > 0)
     {
-        float width = (float)engine.currentLife() / 255.0f * gaugeWidth;
-        render.drawTextureScaled(TextureLifeFull, gaugeLeft, 6, width, 8);
+        float amount = (float)engine.currentLife() / 255.0f;
+        bool low = engine.currentLife() < 64;
+        uint32_t top = low ? theme::Pink : theme::LifeTop;
+        uint32_t bottom = low ? theme::Alert : theme::LifeBottom;
+
+        // The fill keeps the slant of the tray on its left end and is cut straight on its right end
+        float fill = (lifeWidth - 5) * amount;
+        render.fillSlant(lifeLeft + 1, lifeTop + 1, fill + 4, lifeHeight - 2, 4, top, bottom, depth + 0.01f);
     }
 
-    render.drawText(scoreLeft, 4, buffer);
-    render.drawText(percentageLeft, 4, percentage);
+    for (int i = 1; i < 10; i++)
+        render.fillRect(lifeLeft + lifeWidth * i / 10.0f, lifeTop + 1, 1, lifeHeight - 2,
+                        theme::rgba(0, 0, 0, 70), depth + 0.02f);
+
+    render.strokeSlant(lifeLeft, lifeTop, lifeWidth, lifeHeight, 5, theme::rgba(0xFF, 0xFF, 0xFF, 190), 1.0f,
+                       depth + 0.03f);
+
+    // The score, with a ring in front of it
+    char buffer[64];
+    snprintf(buffer, sizeof(buffer), "%07lu", (unsigned long)engine.score());
+    const float scoreScale = 0.7f;
+    float scoreWidth = render.textWidth(buffer, scoreScale);
+    render.fillCircle(W - 14 - scoreWidth - 16, 14, 8, theme::Pink, depth);
+    render.fillCircle(W - 14 - scoreWidth - 16, 14, 4, theme::rgba(0x20, 0x08, 0x20, 255), depth + 0.01f);
+    render.drawTextShadow(W - 8 - scoreWidth, 3, buffer, theme::White, theme::rgba(0, 0, 0, 220), scoreScale);
+
+    // The lyrics, on a translucent strip above the clear gauge
+    if (engine.hasLyricLine())
+    {
+        const std::vector<std::string> &lyrics = data.lyrics;
+
+        if (engine.currentLyric() < lyrics.size())
+        {
+            const std::string &lyric = lyrics[engine.currentLyric()];
+            bool wrap = lyric.length() > 56;
+            float stripHeight = wrap ? 26.0f : 14.0f;
+            float stripTop = 205.0f - stripHeight;
+
+            render.fillSlant(4, stripTop, W - 8, stripHeight, 6, theme::rgba(0, 10, 20, 150),
+                             theme::rgba(0, 10, 20, 190), depth);
+            render.drawText(10, stripTop + 3, "LYRICS", theme::Teal, 0.28f);
+
+            if (wrap)
+            {
+                size_t split = lyric.substr(0, 56).find_last_of(" ");
+                if (split == std::string::npos)
+                    split = 56;
+
+                render.drawTextShadow(54, stripTop + 2, lyric.substr(0, split), theme::White, theme::rgba(0, 0, 0, 220));
+                render.drawTextShadow(54, stripTop + 14, lyric.substr(split + 1), theme::White, theme::rgba(0, 0, 0, 220));
+            }
+            else
+            {
+                render.drawTextShadow(54, stripTop + 3, lyric, theme::White, theme::rgba(0, 0, 0, 220));
+            }
+        }
+    }
+
+    // The clear gauge along the bottom edge: filled up to the clear percentage, with the border
+    // marked and the "stage clear" zone lit beyond it
+    const float gaugeLeft = 4, gaugeWidth = W - 8, gaugeTop = 226, gaugeHeight = 10;
+    float border = (float)SongDatabase::rankThreshold(currentDifficulty, 0);
+    float borderX = gaugeLeft + gaugeWidth * border / 100.0f;
+    float clear = results.clear < 0 ? 0 : (results.clear > 100 ? 100 : results.clear);
+
+    render.fillRect(gaugeLeft, gaugeTop, gaugeWidth, gaugeHeight, theme::rgba(0, 8, 16, 220), depth);
+    render.fillRect(borderX, gaugeTop, gaugeLeft + gaugeWidth - borderX, gaugeHeight,
+                    theme::rgba(0x2E, 0xC8, 0x4A, 90), depth + 0.01f);
+
+    float clearX = gaugeWidth * clear / 100.0f;
+    if (clearX > 0)
+        render.fillGradientH(gaugeLeft, gaugeTop + 1, clearX, gaugeHeight - 2, theme::Teal,
+                             clear >= border ? theme::LifeTop : theme::Cyan, depth + 0.02f);
+
+    render.strokeRect(gaugeLeft, gaugeTop, gaugeWidth, gaugeHeight, theme::rgba(0xFF, 0xFF, 0xFF, 200),
+                      depth + 0.03f);
+    render.drawText(borderX + 6, gaugeTop + 1, "STAGE CLEAR", theme::rgba(0xD8, 0xFF, 0xD0), 0.3f);
+
+    // The border marker: a small triangle that points at the gauge
+    C2D_DrawTriangle(borderX - 4, gaugeTop - 6, theme::White, borderX + 4, gaugeTop - 6, theme::White, borderX,
+                     gaugeTop, theme::White, depth + 0.03f);
+    render.drawText(borderX - 12, gaugeTop - 16, "BORDER", theme::rgba(0xFF, 0xFF, 0xFF, 200), 0.26f);
+
+    snprintf(buffer, sizeof(buffer), "%.2f%%", (double)results.clear);
+    render.drawTextShadow(8, gaugeTop - 15, buffer, theme::White, theme::rgba(0, 0, 0, 220), 0.5f);
+}
+
+void Game::drawPlayInfo()
+{
+    const Results &results = engine.getResults();
+    SongData &data = database.song(atoi(currentId.c_str()));
+    uint32_t accent = DifficultyColours[currentDifficulty];
+
+    // The tab at the top and the title of the song
+    render.fillSlant(0, 0, 130, 20, 8, theme::rgba(0x12, 0x28, 0x3A), theme::rgba(0x0A, 0x18, 0x24), 0.3f);
+    render.fillRect(0, 20, 138, 2, theme::Teal, 0.31f);
+    render.drawTextShadow(12, 5, "NOW PLAYING", theme::White, theme::rgba(0, 0, 0, 200), 0.42f);
+
+    render.fillHexBar(8, 30, 304, 36, 14, theme::BarSelTop, theme::BarSelBottom, 0.3f);
+    render.strokeHexBar(8, 30, 304, 36, 14, theme::White, 2.0f, 0.32f);
+    render.fillHexagon(30, 48, 14, accent, darken(accent), 0.33f);
+    render.strokeHexagon(30, 48, 14, theme::White, 2.0f, 0.34f);
+
+    char buffer[64];
+    snprintf(buffer, sizeof(buffer), "%.1f", (float)((data.difficulties[currentDifficulty] & 0x1F)) / 2.0f);
+    render.drawTextShadow(30 - render.textWidth(buffer, 0.42f) / 2.0f, 41, buffer, theme::White, theme::Shadow,
+                          0.42f);
+    render.drawTextShadow(52, 38, data.name.substr(0, 30), theme::White, theme::Shadow, 0.55f);
+    render.drawTextShadow(52, 54, upper(SongDatabase::difficultyName(currentDifficulty)), theme::White,
+                          theme::Shadow, 0.34f);
+
+    // The judgements so far
+    render.drawPanel(40, 78, 240, 148, theme::PanelDeep, theme::Teal);
+
+    static const Texture judgements[5] = { TextureCool, TextureFine, TextureSafe, TextureSad, TextureMiss };
+    uint32_t counts[5] = { results.cools, results.fines, results.safes, results.sads, results.misses };
+
+    for (int i = 0; i < 5; i++)
+    {
+        float y = 88 + 18.0f * i;
+        render.drawTexture(judgements[i], 56, y);
+
+        snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)counts[i]);
+        render.drawText(264 - render.textWidth(buffer, 0.5f), y - 1, buffer, theme::White, 0.5f);
+    }
+
+    render.fillRect(52, 182, 216, 1, theme::withAlpha(theme::Teal, 140), 0.33f);
+    render.drawText(56, 192, "MAX COMBO", theme::Teal, 0.4f);
+
+    snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)results.comboMax);
+    render.drawText(264 - render.textWidth(buffer, 0.55f), 190, buffer, theme::Gold, 0.55f);
 }
 
 void Game::drawGame()
@@ -673,6 +830,7 @@ void Game::drawGame()
     // The top screen holds the gameplay
     render.beginTop();
     render.clearTop(BackgroundColour);
+    render.drawBackdrop(true);
 
     const std::deque<Note> &notes = engine.activeNotes();
 
@@ -802,46 +960,21 @@ void Game::drawGame()
             // A glyph sits a few pixels down in the font's line box, so raise
             // the text to keep the top of the digits level with the popup
             float comboLeft = engine.judgementX() + x + 1 - render.textWidth(buffer);
-            render.drawText(comboLeft, engine.judgementY() - 3.0f, buffer, 0xFFFFFFFF, 0.4f, 0.65f);
+            render.drawText(comboLeft, engine.judgementY() - 3.0f, buffer, theme::Ice, 0.4f, 0.65f);
             popupX = comboLeft - 32;
         }
 
         render.drawTexture(judgement, popupX, engine.judgementY(), 0.0f, 0.6f);
     }
 
+    drawTopHud();
     render.endTop();
 
-    // The bottom screen holds the interface
+    // The bottom screen shows the song and how the play is going
     render.beginBottom();
     render.clearBottom(InterfaceBackgroundColour);
-    drawHud();
-
-    // The lyric of the song, just under the life gauge
-    if (engine.hasLyricLine())
-    {
-        const std::vector<std::string> &lyrics = database.song(atoi(currentId.c_str())).lyrics;
-
-        if (engine.currentLyric() < lyrics.size())
-        {
-            const std::string &lyric = lyrics[engine.currentLyric()];
-
-            if (lyric.length() > 38)
-            {
-                // A long lyric is shown on two lines
-                size_t split = lyric.substr(0, 38).find_last_of(" ");
-                if (split == std::string::npos)
-                    split = 38;
-
-                render.drawTextCentered(ScreenWidth / 2, 18, lyric.substr(0, split));
-                render.drawTextCentered(ScreenWidth / 2, 32, lyric.substr(split + 1));
-            }
-            else
-            {
-                render.drawTextCentered(ScreenWidth / 2, 18, lyric);
-            }
-        }
-    }
-
+    render.drawBackdrop(false);
+    drawPlayInfo();
     render.endBottom();
 }
 
@@ -851,54 +984,129 @@ void Game::drawSongList()
 
     render.beginBottom();
     render.clearBottom(InterfaceBackgroundColour);
+    render.drawBackdrop(false);
 
-    // The offset of the first song that is shown
-    size_t offset = 0;
+    uint32_t accent = DifficultyColours[difficulty];
 
-    if (charts.size() > VisibleSongs)
-    {
-        if (selection >= (int)charts.size() - 4)
-            offset = charts.size() - VisibleSongs;
-        else if (selection > 2)
-            offset = selection - 2;
-    }
+    // The title tab in the corner
+    render.fillSlant(0, 0, 134, 20, 8, theme::rgba(0x12, 0x28, 0x3A), theme::rgba(0x0A, 0x18, 0x24), 0.3f);
+    render.fillRect(0, 20, 142, 2, theme::Teal, 0.31f);
+    render.drawTextShadow(12, 5, "RHYTHM GAME", theme::White, theme::rgba(0, 0, 0, 200), 0.42f);
+    render.drawText(ScreenWidth - 8 - render.textWidth("PROJECT 3DS", 0.38f), 6, "PROJECT 3DS", theme::Navy, 0.38f);
 
-    for (size_t i = offset; i < offset + std::min(charts.size(), (size_t)VisibleSongs); i++)
-    {
-        SongData &data = database.song(atoi(charts[i].c_str()));
-        bool selected = ((int)i == selection);
-        uint32_t colour = selected ? 0xFFFFFFFF : 0xFFC0B8B0;
-
-        float y = 6 + (float)(i - offset) * 28.0f;
-
-        render.drawText(8, y, data.name.substr(0, 26), colour);
-
-        char buffer[64];
-        snprintf(buffer, sizeof(buffer), "%4.1f", (float)((data.difficulties[difficulty] & 0x1F)) / 2.0f);
-        render.drawText(ScreenWidth - 8 - render.textWidth(buffer), y, buffer, colour);
-
-        snprintf(buffer, sizeof(buffer), "%07lu", (unsigned long)data.scores[difficulty]);
-        render.drawText(60, y + 14, buffer, colour);
-
-        snprintf(buffer, sizeof(buffer), "%6.2f%%", data.clears[difficulty]);
-        render.drawText(160, y + 14, buffer, colour);
-
-        render.drawText(240, y + 14, SongDatabase::rankName(data.ranks[difficulty]), colour);
-    }
-
-    if (charts.empty())
-        render.drawTextCentered(ScreenWidth / 2, 100, "No songs in this difficulty.");
-
-    // The difficulty tabs
-    static const char *tabNames[5] = { "Easy", "Normal", "Hard", "Extrm", "ExEx" };
-    float x = 8;
+    // The difficulty tabs: slanted pills, with the current one lit
+    static const char *tabNames[5] = { "EASY", "NORMAL", "HARD", "EXTREME", "EX-EX" };
 
     for (int i = 0; i < 5; i++)
     {
-        uint32_t colour = (i == difficulty) ? DifficultyColours[i] : 0xFFA09890;
-        render.drawText(x, ScreenHeight - 18, (i == difficulty ? "> " : "  ") + std::string(tabNames[i]), colour);
-        x += render.textWidth(tabNames[i]) + 18;
+        float x = 4 + 62.0f * i;
+        bool current = (i == difficulty);
+        uint32_t tint = DifficultyColours[i];
+
+        if (current)
+        {
+            render.fillSlant(x, 25, 60, 16, 6, tint, darken(tint), 0.3f);
+            render.strokeSlant(x, 25, 60, 16, 6, theme::White, 2.0f, 0.32f);
+        }
+        else
+        {
+            render.fillSlant(x, 25, 60, 16, 6, theme::rgba(0xFF, 0xFF, 0xFF, 150), theme::rgba(0xD0, 0xE4, 0xEE, 150), 0.3f);
+            render.strokeSlant(x, 25, 60, 16, 6, theme::rgba(0x60, 0x78, 0x88, 160), 1.0f, 0.31f);
+        }
+
+        float scale = 0.36f;
+        render.drawTextShadow(x + 33 - render.textWidth(tabNames[i], scale) / 2.0f, 29, tabNames[i],
+                              current ? theme::White : theme::rgba(0x50, 0x68, 0x78),
+                              current ? theme::Shadow : theme::rgba(0xFF, 0xFF, 0xFF, 120), scale);
     }
+
+    if (charts.empty())
+    {
+        render.drawTextCentered(ScreenWidth / 2, 120, "NO SONGS IN THIS DIFFICULTY", theme::Navy);
+    }
+
+    // The list is a wheel: the selected song sits in a fixed slot, and the
+    // songs around it step away to the right
+    const int above = 2, below = 3;
+    const float rowHeight = 22, rowGap = 3, selectedHeight = 38, listTop = 48;
+
+    for (int d = -above; d <= below && !charts.empty(); d++)
+    {
+        int index = selection + d;
+
+        if (index < 0 || index >= (int)charts.size())
+            continue;
+
+        SongData &data = database.song(atoi(charts[index].c_str()));
+        bool selected = (d == 0);
+        int distance = d < 0 ? -d : d;
+
+        float y = d < 0 ? listTop + (above + d) * (rowHeight + rowGap)
+                        : (d == 0 ? listTop + above * (rowHeight + rowGap)
+                                  : listTop + above * (rowHeight + rowGap) + selectedHeight + rowGap
+                                        + (d - 1) * (rowHeight + rowGap));
+        float h = selected ? selectedHeight : rowHeight;
+        float x = 6 + 12.0f * distance;
+        float w = 312 - x;
+        char buffer[64];
+
+        snprintf(buffer, sizeof(buffer), "%.1f", (float)((data.difficulties[difficulty] & 0x1F)) / 2.0f);
+
+        if (selected)
+        {
+            // A soft shadow, the bar, and the badge that carries the level
+            render.fillHexBar(x + 2, y + 3, w, h, 16, theme::rgba(0, 0, 0, 40), theme::rgba(0, 0, 0, 60), 0.29f);
+            render.fillHexBar(x, y, w, h, 16, theme::BarSelTop, theme::BarSelBottom, 0.3f);
+            render.strokeHexBar(x, y, w, h, 16, theme::White, 2.0f, 0.32f);
+
+            float cy = y + h / 2.0f;
+            render.fillHexagon(x + 17, cy, 15, accent, darken(accent), 0.33f);
+            render.strokeHexagon(x + 17, cy, 15, theme::White, 2.0f, 0.34f);
+            render.drawTextShadow(x + 17 - render.textWidth(buffer, 0.42f) / 2.0f, cy - 6, buffer,
+                                  theme::White, theme::Shadow, 0.42f);
+
+            render.drawTextShadow(x + 40, y + 5, data.name.substr(0, 28), theme::White, theme::Shadow, 0.52f);
+
+            char line[96];
+            snprintf(line, sizeof(line), "%07lu     %.2f%%     %s", (unsigned long)data.scores[difficulty],
+                     (double)data.clears[difficulty], SongDatabase::rankName(data.ranks[difficulty]));
+            render.drawTextShadow(x + 40, y + 22, line, theme::White, theme::Shadow, 0.34f);
+        }
+        else
+        {
+            render.fillHexBar(x, y, w, h, 11, theme::BarTop, theme::BarBottom, 0.3f);
+            render.strokeHexBar(x, y, w, h, 11, theme::rgba(0xFF, 0xFF, 0xFF, 170), 1.0f, 0.32f);
+
+            float cy = y + h / 2.0f;
+            render.fillHexagon(x + 12, cy, 9, accent, darken(accent), 0.33f);
+            render.strokeHexagon(x + 12, cy, 9, theme::White, 1.0f, 0.34f);
+            render.drawTextShadow(x + 12 - render.textWidth(buffer, 0.3f) / 2.0f, cy - 4, buffer,
+                                  theme::White, theme::Shadow, 0.3f);
+
+            render.drawTextShadow(x + 28, y + 6, data.name.substr(0, 30), theme::White, theme::Shadow, 0.4f);
+
+            snprintf(buffer, sizeof(buffer), "%.2f%%", (double)data.clears[difficulty]);
+            render.drawTextShadow(x + w - 20 - render.textWidth(buffer, 0.32f), y + 7, buffer, theme::White,
+                                  theme::Shadow, 0.32f);
+        }
+    }
+
+    // The footer: where the selection is in the list, and the controls
+    if (!charts.empty())
+    {
+        char buffer[64];
+        snprintf(buffer, sizeof(buffer), "%03d", selection + 1);
+        float numberWidth = render.textWidth(buffer, 0.8f);
+        render.drawText(8, 214, buffer, theme::Navy, 0.8f);
+
+        snprintf(buffer, sizeof(buffer), "/%d songs", (int)charts.size());
+        render.drawText(12 + numberWidth, 224, buffer, theme::Navy, 0.38f);
+    }
+
+    render.drawText(ScreenWidth - 8 - render.textWidth("A PLAY   Y SORT", 0.34f), 214, "A PLAY   Y SORT",
+                    theme::Navy, 0.34f);
+    render.drawText(ScreenWidth - 8 - render.textWidth("D-PAD SELECT", 0.34f), 226, "D-PAD SELECT",
+                    theme::Navy, 0.34f);
 
     render.endBottom();
 }
@@ -907,6 +1115,10 @@ void Game::drawPauseMenu(bool canResume)
 {
     static const char *items[4] = { "Resume Game", "Retry", "Lag Config", "Return to Song List" };
 
+    render.drawPanel(40, 28, 240, 128, theme::PanelDeep, theme::Cyan);
+    render.drawText(54, 34, "// PAUSED", theme::Cyan);
+    render.fillRect(52, 52, 216, 1, theme::withAlpha(theme::Cyan, 90), 0.33f);
+
     for (int i = 0; i < 4; i++)
     {
         // The game cannot be resumed once the lag config was changed
@@ -914,12 +1126,21 @@ void Game::drawPauseMenu(bool canResume)
             continue;
 
         float y = 60 + (float)i * 24.0f;
-        render.drawText(60, y, (i == pauseItem ? "> " : "  ") + std::string(items[i]));
+        bool selected = (i == pauseItem);
+
+        if (selected)
+        {
+            render.fillGradientH(50, y - 3, 220, 20, theme::withAlpha(theme::Cyan, 90),
+                                 theme::withAlpha(theme::Cyan, 8), 0.33f);
+            render.fillRect(50, y - 3, 3, 20, theme::Cyan, 0.34f);
+        }
+
+        render.drawText(62, y, items[i], selected ? theme::Ice : theme::Dim);
     }
 
     char buffer[64];
     snprintf(buffer, sizeof(buffer), "<%05d>", lagConfigMs);
-    render.drawText(180, 108, buffer);
+    render.drawText(190, 108, buffer, pauseItem == 2 ? theme::Magenta : theme::Dim);
 }
 
 void Game::drawResults()
@@ -932,18 +1153,22 @@ void Game::drawResults()
     // The song that was played
     snprintf(buffer, sizeof(buffer), "%s - %s", SongDatabase::difficultyName(currentDifficulty),
              data.name.c_str());
-    render.drawText(8, 6, buffer);
+    render.drawPanel(4, 2, ScreenWidth - 8, 20, theme::PanelFill, theme::Cyan);
+    render.drawText(12, 5, buffer, theme::Ice);
 
     uint8_t rank = SongDatabase::calculateRank(results, currentDifficulty, engine.currentLife() == 0);
 
     // The clear banner is cyan for a perfect play and red when it was not
     // cleared, and green otherwise
-    if (rank == 4)
-        render.drawTextCentered(ScreenWidth / 2, 34, "CLEAR!", 0xFF66FFFF);
-    else if (rank == 0)
-        render.drawTextCentered(ScreenWidth / 2, 34, "NOT CLEAR...", 0xFF6666FF);
+    uint32_t bannerColour = rank == 4 ? theme::Gold : (rank == 0 ? theme::Alert : theme::Mint);
+
+    if (rank == 0)
+        render.drawTextCentered(ScreenWidth / 2, 30, "NOT CLEAR...", bannerColour);
     else
-        render.drawTextCentered(ScreenWidth / 2, 34, "CLEAR!", 0xFF66FF66);
+        render.drawTextCentered(ScreenWidth / 2, 30, rank == 4 ? "PERFECT CLEAR!" : "CLEAR!", bannerColour);
+
+    render.fillGradientH(40, 46, 120, 1, theme::withAlpha(bannerColour, 0), bannerColour, 0.33f);
+    render.fillGradientH(160, 46, 120, 1, bannerColour, theme::withAlpha(bannerColour, 0), 0.33f);
 
     const float tableWidth = 202;
     const float labelX = ((float)ScreenWidth - tableWidth) / 2.0f;
@@ -955,18 +1180,28 @@ void Game::drawResults()
     const float sectionGap = 4;
     const float rowsTop = tableTop + rowHeight + headerGap;
 
+    // The table sits in a panel of its own
+    render.drawPanel(labelX - 10, tableTop - 6, tableWidth + 20, 176, theme::PanelFill, theme::Cyan);
+
     // Draws a value against the right edge of a column
-    auto drawValue = [&](float right, float y, const char *text)
+    auto drawValue = [&](float right, float y, const char *text, uint32_t colour = theme::Ice)
     {
-        render.drawText(right - render.textWidth(text), y, text);
+        render.drawText(right - render.textWidth(text), y, text, colour);
     };
+
+    // The dividers between the sections of the table
+    const uint32_t divider = theme::withAlpha(theme::Cyan, 80);
+    render.fillRect(labelX, tableTop + rowHeight + 2, tableWidth, 1, divider, 0.33f);
+    render.fillRect(labelX, rowsTop + rowHeight * 5 + 1, tableWidth, 1, divider, 0.33f);
+    render.fillRect(labelX, rowsTop + rowHeight * 8 + sectionGap + 1, tableWidth, 1,
+                    theme::withAlpha(theme::Magenta, 140), 0.33f);
 
     // The rank and clear percentage are the first row of the table
     static const char *rankNames[5] = { "DROPxOUT", "STANDARD", "GREAT", "EXCELLENT", "PERFECT" };
-    render.drawText(labelX, tableTop, rankNames[rank]);
+    render.drawText(labelX, tableTop, rankNames[rank], bannerColour);
 
     snprintf(buffer, sizeof(buffer), "%.2f%%", results.clear);
-    drawValue(rightRowRight, tableTop, buffer);
+    drawValue(rightRowRight, tableTop, buffer, bannerColour);
 
     // The judgements, which are named by their icons
     static const Texture judgements[5] = { TextureCool, TextureFine, TextureSafe, TextureSad, TextureMiss };
@@ -982,7 +1217,7 @@ void Game::drawResults()
 
         snprintf(buffer, sizeof(buffer), "%.2f%%",
                  results.total ? 100.0f * counts[i] / results.total : 0.0f);
-        drawValue(rightRowRight, y, buffer);
+        drawValue(rightRowRight, y, buffer, theme::Dim);
     }
 
     // The rest of the statistics
@@ -993,10 +1228,10 @@ void Game::drawResults()
     {
         // The score is set apart from the statistics above it
         float y = rowsTop + rowHeight * (5 + i) + sectionGap + (i == 3 ? sectionGap : 0.0f);
-        render.drawText(labelX, y, statistics[i]);
+        render.drawText(labelX, y, statistics[i], i == 3 ? theme::Magenta : theme::Dim);
 
         snprintf(buffer, sizeof(buffer), "%lu", (unsigned long)values[i]);
-        drawValue(rightRowRight, y, buffer);
+        drawValue(rightRowRight, y, buffer, i == 3 ? theme::Gold : theme::Ice);
     }
 }
 
