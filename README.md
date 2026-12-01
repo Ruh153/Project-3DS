@@ -8,6 +8,8 @@ Project DIVA for the Nintendo 3DS!
 **Project 3DS: MegaSlide CoolMix+** is a port of [Project DS](https://github.com/Hydr8gon/Project-DS), the
 open-source rhythm game for the Nintendo DS that plays _Hatsune Miku: Project DIVA_
 charts and music.
+Now including with a Project Diva: Future Tone style HUD! 
+
 
 ## Installation
 
